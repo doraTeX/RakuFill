@@ -50,7 +50,7 @@ it("closes the bar as soon as the URL changes and ignores stale profile reads", 
     expect(host.hasAttribute("data-open")).toBe(true);
     expect(frame.inert).toBe(false);
     host.shadowRoot!.querySelector<HTMLButtonElement>(".bar button")!.click();
-    expect(host.shadowRoot!.querySelector(".save-panel")).not.toBeNull();
+    expect(host.shadowRoot!.querySelector(".save-panel")).toBeNull();
 
     navigate("/slow");
     expect(host.hasAttribute("data-open")).toBe(false);
@@ -67,13 +67,10 @@ it("closes the bar as soon as the URL changes and ignores stale profile reads", 
     await vi.advanceTimersByTimeAsync(0);
     expect(host.hasAttribute("data-open")).toBe(true);
     const select = host.shadowRoot!.querySelector("select")!;
-    for (let i = 0; i < 2; i++) {
-      select.value = "saved";
-      select.dispatchEvent(new Event("change"));
-      expect(select.value).toBe("");
-      await vi.advanceTimersByTimeAsync(0);
-    }
-    expect(storage.markUsed).toHaveBeenCalledTimes(2);
+    select.value = "saved";
+    select.dispatchEvent(new Event("change"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(storage.markUsed).not.toHaveBeenCalled();
   } finally {
     vi.clearAllTimers();
     vi.useRealTimers();

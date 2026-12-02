@@ -103,7 +103,8 @@ function ensureBar(): ShadowRoot {
 
   const select = document.createElement("select");
   select.id = "profiles";
-  select.addEventListener("change", () => {
+  select.addEventListener("change", (event) => {
+    if (!event.isTrusted) return;
     const profileId = select.value;
     if (!profileId) return;
     select.value = "";
@@ -112,12 +113,16 @@ function ensureBar(): ShadowRoot {
 
   const saveBtn = document.createElement("button");
   saveBtn.textContent = t("barSave");
-  saveBtn.addEventListener("click", () => openSavePanel());
+  saveBtn.addEventListener("click", (event) => {
+    if (event.isTrusted) openSavePanel();
+  });
 
   const dashBtn = document.createElement("button");
   dashBtn.className = "ghost";
   dashBtn.textContent = t("dashboard");
-  dashBtn.addEventListener("click", () => callbacks?.onDashboardRequested());
+  dashBtn.addEventListener("click", (event) => {
+    if (event.isTrusted) callbacks?.onDashboardRequested();
+  });
 
   const spacer = document.createElement("div");
   spacer.className = "spacer";
@@ -207,8 +212,11 @@ function openSavePanel(): void {
     closeSavePanel();
     void callbacks?.onSaveRequested(name);
   };
-  ok.addEventListener("click", submit);
+  ok.addEventListener("click", (event) => {
+    if (event.isTrusted) submit();
+  });
   input.addEventListener("keydown", (e) => {
+    if (!e.isTrusted) return;
     if (isSubmitEnter(e)) submit();
     if (e.key === "Escape") closeSavePanel();
   });
