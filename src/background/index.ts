@@ -74,7 +74,7 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) =>
 
 const RECONCILE_DEBOUNCE_MS = 1500;
 let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
-let reconciling = false;
+let activeReconcile: Promise<boolean> | undefined;
 let reconcileQueued = false;
 let remoteRetries = 0;
 
@@ -84,33 +84,43 @@ function scheduleReconcile(delay = RECONCILE_DEBOUNCE_MS): void {
 }
 
 async function runReconcile(repair = false): Promise<boolean> {
-  if (reconciling) {
-    reconcileQueued = true;
-    return false;
+  while (activeReconcile) {
+    if (!repair) {
+      reconcileQueued = true;
+      return false;
+    }
+    await activeReconcile;
   }
   clearTimeout(reconcileTimer);
-  reconciling = true;
+  const task = reconcileAndReport(repair);
+  activeReconcile = task;
+  try {
+    return await task;
+  } finally {
+    activeReconcile = undefined;
+    if (reconcileQueued) {
+      reconcileQueued = false;
+      scheduleReconcile();
+    }
+  }
+}
+
+async function reconcileAndReport(repair: boolean): Promise<boolean> {
   try {
     const enabled = await reconcile(repair);
     remoteRetries = 0;
     return enabled;
   } catch (e) {
     if (e instanceof SyncSnapshotError) {
-      await setSyncError(REMOTE_SYNC_ERROR);
+      await setSyncError(REMOTE_SYNC_ERROR).catch(() => {});
       if (!repair && remoteRetries < 2) {
         remoteRetries += 1;
         scheduleReconcile(RECONCILE_DEBOUNCE_MS * (remoteRetries + 1));
       }
     } else {
-      await setSyncError(e instanceof Error ? e.message : String(e));
+      await setSyncError(e instanceof Error ? e.message : String(e)).catch(() => {});
     }
     return false;
-  } finally {
-    reconciling = false;
-    if (reconcileQueued) {
-      reconcileQueued = false;
-      scheduleReconcile();
-    }
   }
 }
 
