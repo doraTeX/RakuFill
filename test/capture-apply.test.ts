@@ -161,9 +161,9 @@ describe("フォーム構成変化への耐性", () => {
   it("複数選択の一部が消えても、残っている選択肢は復元する", () => {
     const tags = document.querySelector<HTMLSelectElement>("#tags")!;
     tags.options[1].selected = true;
-    const field = { kind: "select-multiple", locator: { id: "tags" }, values: ["a", "gone"] } as const;
-    const saved = { ...field, values: [...field.values] };
-    expect(applyFields([saved])).toEqual([saved]);
+    expect(applyFields([
+      { kind: "select-multiple", locator: { id: "tags" }, values: ["a", "gone"] },
+    ])).toEqual([]);
     expect([...tags.selectedOptions].map((option) => option.value)).toEqual(["a"]);
   });
 

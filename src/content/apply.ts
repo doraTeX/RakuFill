@@ -51,9 +51,11 @@ function applyOne(el: Element, field: FieldRecord): boolean {
     case "select-multiple":
       if (el instanceof HTMLSelectElement && el.multiple && field.values) {
         const wanted = new Set(field.values);
-        const available = new Set([...el.options].map((option) => option.value));
+        const options = [...el.options];
+        // 一部を復元できた場合は完了とし、後からユーザーが変更した選択を上書きしない。
+        if (wanted.size > 0 && !options.some((option) => wanted.has(option.value))) return false;
         let changed = false;
-        for (const option of el.options) {
+        for (const option of options) {
           const next = wanted.has(option.value);
           if (option.selected !== next) {
             option.selected = next;
@@ -61,7 +63,6 @@ function applyOne(el: Element, field: FieldRecord): boolean {
           }
         }
         if (changed) dispatchEvents(el, ["input", "change"]);
-        return field.values.every((value) => available.has(value));
       }
       break;
   }
