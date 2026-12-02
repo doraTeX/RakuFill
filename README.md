@@ -17,6 +17,8 @@ Japanese README: [README.ja.md](README.ja.md)
 
 ## Development
 
+Use Node.js 22.12 or later on an LTS release.
+
 ```sh
 npm install
 npm run build

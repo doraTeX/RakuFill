@@ -21,6 +21,8 @@ Chrome ウェブストアへの公開手順は [docs/PUBLISHING.ja.md](docs/PUBL
 
 ## 開発
 
+Node.js 22.12 以降の LTS リリースを使用してください。
+
 ```sh
 npm install
 npm run build   # 型チェック + dist/ へビルド
