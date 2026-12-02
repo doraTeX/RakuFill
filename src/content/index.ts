@@ -6,8 +6,6 @@ import { captureFields } from "./capture";
 import { applyFieldsWithRetry } from "./apply";
 import { hideBar, initBar, isBarVisible, setProfiles, showBar, showToast, toggleBar } from "./bar";
 
-/** このナビゲーションで自動適用済みの urlKey（SPA 遷移で戻ってきた場合の二重適用防止） */
-const autoAppliedFor = new Set<string>();
 let pageCheckId = 0;
 let application = new AbortController();
 
@@ -81,12 +79,8 @@ async function checkPage(): Promise<void> {
   setProfiles(site.profiles);
   showBar();
 
-  if (autoAppliedFor.has(key)) return;
-
   const settings = await getSettings();
-  if (!isCurrentPage() || pendingApplication !== application) return;
-  autoAppliedFor.add(key);
-  if (!settings.autoApplyEnabled) return;
+  if (!isCurrentPage() || pendingApplication !== application || !settings.autoApplyEnabled) return;
   const last =
     site.profiles.find((p) => p.id === site.lastUsedProfileId) ?? site.profiles[0];
   const signal = startApplication();
