@@ -1,5 +1,5 @@
 import type { Profile, Settings, SiteEntry, StoreData } from "./types";
-import { DEFAULT_SETTINGS } from "./types";
+import { normalizeSettings } from "./site-entry";
 import type { BackupPayload } from "./backup";
 import { serializeBackup } from "./backup";
 
@@ -15,7 +15,7 @@ export const DATA_KEYS = [SETTINGS_KEY, SITES_KEY, UPDATED_AT_KEY, SYNC_ENABLED_
 
 export async function getSettings(): Promise<Settings> {
   const res = await chrome.storage.local.get(SETTINGS_KEY);
-  return { ...DEFAULT_SETTINGS, ...(res[SETTINGS_KEY] as Partial<Settings> | undefined) };
+  return normalizeSettings(res[SETTINGS_KEY]);
 }
 
 export async function setSettings(settings: Settings): Promise<void> {
@@ -127,11 +127,12 @@ export async function exportBackup(): Promise<string> {
 
 /** バックアップの内容で設定・同期設定・全サイトデータを丸ごと置き換える */
 export async function importBackup(payload: BackupPayload): Promise<void> {
-  await Promise.all([
-    setSettings(payload.settings),
-    setSyncEnabled(payload.syncEnabled),
-    setSites(payload.sites),
-  ]);
+  await chrome.storage.local.set({
+    [SETTINGS_KEY]: payload.settings,
+    [SYNC_ENABLED_KEY]: payload.syncEnabled,
+    [SITES_KEY]: payload.sites,
+    [UPDATED_AT_KEY]: Date.now(),
+  });
 }
 
 /** storage の変更を購読する。戻り値は購読解除関数 */

@@ -1,4 +1,5 @@
-import type { Profile, SiteEntry } from "./types";
+import { DEFAULT_SETTINGS, type FieldRecord, type Locator, type Profile, type Settings, type SiteEntry } from "./types";
+import { isLinkableUrl } from "./url-key";
 
 /** JSON の構文は正しいがデータ形式が SiteEntry として不正な場合に投げる */
 export class SiteEntryShapeError extends Error {
@@ -6,6 +7,55 @@ export class SiteEntryShapeError extends Error {
     super("invalid site entry shape");
     this.name = "SiteEntryShapeError";
   }
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function normalizeSettings(settings: unknown): Settings {
+  const raw = isRecord(settings) ? settings : {};
+  return {
+    autoApplyEnabled: typeof raw.autoApplyEnabled === "boolean"
+      ? raw.autoApplyEnabled : DEFAULT_SETTINGS.autoApplyEnabled,
+    savePasswordsEnabled: raw.savePasswordsEnabled === true,
+  };
+}
+
+function isLocator(locator: unknown): locator is Locator {
+  if (!isRecord(locator)) return false;
+  const { id, name, css, nameIndex, radioValue } = locator;
+  if ([id, name, css, radioValue].some((value) => value !== undefined && typeof value !== "string")) {
+    return false;
+  }
+  return Boolean(id || name || css) &&
+    (nameIndex === undefined || (typeof nameIndex === "number" && Number.isSafeInteger(nameIndex) && nameIndex >= 0));
+}
+
+function isFieldRecord(field: unknown): field is FieldRecord {
+  if (!isRecord(field) || !isLocator(field.locator)) return false;
+  switch (field.kind) {
+    case "text":
+    case "textarea":
+    case "select":
+      return field.value === undefined || typeof field.value === "string";
+    case "checkbox":
+    case "radio":
+      return field.checked === undefined || typeof field.checked === "boolean";
+    case "select-multiple":
+      return field.values === undefined ||
+        (Array.isArray(field.values) && field.values.every((value) => typeof value === "string"));
+    default:
+      return false;
+  }
+}
+
+export function parseSites(data: unknown): Record<string, SiteEntry> {
+  if (!isRecord(data)) throw new SiteEntryShapeError();
+  return Object.fromEntries(Object.entries(data).map(([key, entry]) => {
+    if (!isLinkableUrl(key)) throw new SiteEntryShapeError();
+    return [key, parseSiteEntryObject(entry)];
+  }));
 }
 
 /**
@@ -21,7 +71,7 @@ export function parseSiteEntryObject(data: unknown): SiteEntry {
   const profiles: Profile[] = raw.profiles.map((p) => {
     if (typeof p !== "object" || p === null) throw new SiteEntryShapeError();
     const prof = p as Partial<Profile>;
-    if (typeof prof.name !== "string" || !Array.isArray(prof.fields)) {
+    if (typeof prof.name !== "string" || !Array.isArray(prof.fields) || !prof.fields.every(isFieldRecord)) {
       throw new SiteEntryShapeError();
     }
     return {

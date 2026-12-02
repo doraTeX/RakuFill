@@ -1,6 +1,5 @@
 import type { Settings, SiteEntry } from "./types";
-import { DEFAULT_SETTINGS } from "./types";
-import { parseSiteEntryObject, SiteEntryShapeError } from "./site-entry";
+import { isRecord, normalizeSettings, parseSites, SiteEntryShapeError } from "./site-entry";
 
 /** エクスポート/インポートされるファイル全体の形式 */
 export interface BackupPayload {
@@ -27,27 +26,12 @@ export function serializeBackup(
  */
 export function parseBackup(text: string): BackupPayload {
   const data = JSON.parse(text) as unknown;
-  if (typeof data !== "object" || data === null) throw new SiteEntryShapeError();
-  const raw = data as Partial<BackupPayload>;
-  if (typeof raw.sites !== "object" || raw.sites === null) throw new SiteEntryShapeError();
-
-  const settings: Settings = {
-    ...DEFAULT_SETTINGS,
-    ...(typeof raw.settings === "object" && raw.settings !== null
-      ? (raw.settings as Partial<Settings>)
-      : {}),
-  };
-  const syncEnabled = typeof raw.syncEnabled === "boolean" ? raw.syncEnabled : false;
-
-  const sites: Record<string, SiteEntry> = {};
-  for (const [key, value] of Object.entries(raw.sites)) {
-    sites[key] = parseSiteEntryObject(value);
-  }
+  if (!isRecord(data)) throw new SiteEntryShapeError();
 
   return {
-    exportedAt: typeof raw.exportedAt === "number" ? raw.exportedAt : Date.now(),
-    settings,
-    syncEnabled,
-    sites,
+    exportedAt: typeof data.exportedAt === "number" ? data.exportedAt : Date.now(),
+    settings: normalizeSettings(data.settings),
+    syncEnabled: data.syncEnabled === true,
+    sites: parseSites(data.sites),
   };
 }

@@ -9,6 +9,19 @@ const validProfile = {
 };
 
 describe("parseSiteEntry", () => {
+  it("不正なフィールドはサイト全体の形式エラーとする", () => {
+    const invalidFields = [
+      null,
+      { kind: "text" },
+      { kind: "checkbox", locator: { id: "a" }, checked: "false" },
+      { kind: "text", locator: { name: "a", nameIndex: -1 } },
+    ];
+    for (const field of invalidFields) {
+      const json = JSON.stringify({ profiles: [{ ...validProfile, fields: [field] }] });
+      expect(() => parseSiteEntry(json)).toThrow(SiteEntryShapeError);
+    }
+  });
+
   it("正しい JSON を SiteEntry として受け入れる", () => {
     const entry = parseSiteEntry(
       JSON.stringify({ profiles: [validProfile], lastUsedProfileId: "p1" }),

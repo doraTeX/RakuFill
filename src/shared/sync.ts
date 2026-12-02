@@ -1,4 +1,5 @@
 import type { Settings, SiteEntry } from "./types";
+import { isRecord, normalizeSettings, parseSites } from "./site-entry";
 
 /**
  * chrome.storage.sync（Chrome にログイン中の Google アカウントで端末間同期される領域）への
@@ -80,11 +81,9 @@ export async function writeRemote(payload: string, updatedAt: number): Promise<v
 /** 直列化した payload を SyncPayload として軽く検証しつつパースする。不正なら null */
 export function parsePayload(payload: string): SyncPayload | null {
   try {
-    const data = JSON.parse(payload) as Partial<SyncPayload>;
-    if (typeof data !== "object" || data === null) return null;
-    if (typeof data.settings !== "object" || data.settings === null) return null;
-    if (typeof data.sites !== "object" || data.sites === null) return null;
-    return { settings: data.settings as Settings, sites: data.sites };
+    const data: unknown = JSON.parse(payload);
+    if (!isRecord(data) || !isRecord(data.settings)) return null;
+    return { settings: normalizeSettings(data.settings), sites: parseSites(data.sites) };
   } catch {
     return null;
   }

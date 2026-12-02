@@ -35,6 +35,18 @@ describe("serializeBackup / parseBackup ラウンドトリップ", () => {
     expect(parsed.sites).toEqual({});
   });
 
+  it("設定の型を検証し、配列や URL でないサイトキーは拒否する", () => {
+    const parsed = parseBackup(JSON.stringify({
+      settings: { autoApplyEnabled: false, savePasswordsEnabled: "false", extra: true },
+      syncEnabled: "true",
+      sites: {},
+    }));
+    expect(parsed.settings).toEqual({ autoApplyEnabled: false, savePasswordsEnabled: false });
+    expect(parsed.syncEnabled).toBe(false);
+    expect(() => parseBackup('{"sites":[]}')).toThrow(SiteEntryShapeError);
+    expect(() => parseBackup('{"sites":{"__proto__":{"profiles":[]}}}')).toThrow(SiteEntryShapeError);
+  });
+
   it("各サイトの profiles も parseSiteEntryObject と同様に検証・補完される", () => {
     const parsed = parseBackup(
       JSON.stringify({
