@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureFields } from "../src/content/capture";
-import { applyFields } from "../src/content/apply";
+import { applyFields, applyFieldsWithRetry } from "../src/content/apply";
 
 const FORM_HTML = `
   <form>
@@ -156,5 +156,43 @@ describe("フォーム構成変化への耐性", () => {
 
     applyFields(fields);
     expect(pref.value).toBe("tokyo");
+  });
+
+  it("タグが違う同名欄を区別し、送信ボタンは保存・復元しない", () => {
+    document.body.innerHTML = `
+      <textarea name="same">memo</textarea><input name="same" value="name">
+      <input id="submit" type="submit" value="Send">
+    `;
+    const fields = captureFields();
+    expect(fields).toHaveLength(2);
+    const input = document.querySelector<HTMLInputElement>('input[name="same"]')!;
+    input.value = "";
+    applyFields([...fields, { kind: "text", locator: { id: "submit" }, value: "Changed" }]);
+    expect(input.value).toBe("name");
+    expect(document.querySelector<HTMLInputElement>("#submit")!.value).toBe("Send");
+  });
+
+  it("遅れて追加された選択肢を適用し、中断後は適用しない", async () => {
+    vi.useFakeTimers();
+    try {
+      const pref = document.querySelector<HTMLSelectElement>("#pref")!;
+      pref.options[2].remove();
+      const first = new AbortController();
+      applyFieldsWithRetry([{ kind: "select", locator: { id: "pref" }, value: "osaka" }], first.signal);
+      pref.add(new Option("大阪", "osaka"));
+      await vi.advanceTimersByTimeAsync(250);
+      expect(pref.value).toBe("osaka");
+
+      const second = new AbortController();
+      applyFieldsWithRetry([{ kind: "text", locator: { id: "late" }, value: "saved" }], second.signal);
+      second.abort();
+      const late = document.createElement("input");
+      late.id = "late";
+      document.body.append(late);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(late.value).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

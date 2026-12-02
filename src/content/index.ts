@@ -9,6 +9,7 @@ import { hideBar, initBar, setProfiles, showBar, showToast, toggleBar } from "./
 /** このナビゲーションで自動適用済みの urlKey（SPA 遷移で戻ってきた場合の二重適用防止） */
 const autoAppliedFor = new Set<string>();
 let pageCheckId = 0;
+let application = new AbortController();
 
 function currentUrlKey(): string | null {
   return urlKeyOf(location.href);
@@ -24,8 +25,10 @@ async function refreshBarProfiles(): Promise<void> {
 
 async function handleSave(name: string): Promise<void> {
   const key = currentUrlKey();
+  const checkId = pageCheckId;
   if (!key) return;
   const settings = await getSettings();
+  if (key !== currentUrlKey() || checkId !== pageCheckId) return;
   const fields = captureFields({ includePasswords: settings.savePasswordsEnabled });
   if (fields.length === 0) {
     showToast(t("toastNoFields"));
@@ -38,19 +41,28 @@ async function handleSave(name: string): Promise<void> {
     fields,
   };
   await addProfile(key, profile);
+  if (key !== currentUrlKey() || checkId !== pageCheckId) return;
   await refreshBarProfiles();
-  showToast(t("toastSaved", name));
+  if (key === currentUrlKey() && checkId === pageCheckId) showToast(t("toastSaved", name));
+}
+
+function startApplication(): AbortSignal {
+  application.abort();
+  application = new AbortController();
+  return application.signal;
 }
 
 async function handleSelect(profileId: string): Promise<void> {
   const key = currentUrlKey();
   if (!key) return;
+  const signal = startApplication();
   const site = await getSite(key);
+  if (signal.aborted || key !== currentUrlKey()) return;
   const profile = site?.profiles.find((p) => p.id === profileId);
   if (!profile) return;
-  applyFieldsWithRetry(profile.fields);
+  applyFieldsWithRetry(profile.fields, signal);
   await markUsed(key, profileId);
-  showToast(t("toastApplied", profile.name));
+  if (!signal.aborted && key === currentUrlKey()) showToast(t("toastApplied", profile.name));
 }
 
 /**
@@ -61,6 +73,7 @@ async function checkPage(): Promise<void> {
   const checkId = ++pageCheckId;
   const key = currentUrlKey();
   if (!key) return;
+  const pendingApplication = application;
   const isCurrentPage = () => checkId === pageCheckId && key === currentUrlKey();
   const site = await getSite(key);
   if (!isCurrentPage() || !site?.profiles.length) return;
@@ -71,13 +84,14 @@ async function checkPage(): Promise<void> {
   if (autoAppliedFor.has(key)) return;
 
   const settings = await getSettings();
-  if (!isCurrentPage()) return;
+  if (!isCurrentPage() || pendingApplication !== application) return;
   autoAppliedFor.add(key);
   if (!settings.autoApplyEnabled) return;
   const last =
     site.profiles.find((p) => p.id === site.lastUsedProfileId) ?? site.profiles[0];
-  applyFieldsWithRetry(last.fields);
-  showToast(t("toastApplied", last.name));
+  const signal = startApplication();
+  applyFieldsWithRetry(last.fields, signal);
+  if (!signal.aborted) showToast(t("toastApplied", last.name));
 }
 
 initBar({
@@ -101,6 +115,7 @@ function handleUrlMaybeChanged(): void {
   const next = currentUrlKey();
   if (next === lastUrlKey) return;
   lastUrlKey = next;
+  application.abort();
   hideBar();
   void checkPage();
 }

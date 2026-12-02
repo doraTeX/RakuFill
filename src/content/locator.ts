@@ -28,17 +28,22 @@ export function buildLocator(el: FormElement): Locator {
 }
 
 /** 特定子から要素を解決する。見つからなければ null（呼び出し側でスキップ） */
-export function resolveLocator(locator: Locator, root: Document = document): FormElement | null {
+export function resolveLocator(
+  locator: Locator,
+  root: Document = document,
+  tag?: "input" | "textarea" | "select",
+): FormElement | null {
   if (locator.id) {
     const el = root.getElementById(locator.id);
     return isFormElement(el) ? el : null;
   }
   if (locator.name) {
-    const n = escapeAttrValue(locator.name);
     const tagCandidates = root.querySelectorAll<FormElement>(
-      `input[name="${n}"], textarea[name="${n}"], select[name="${n}"]`,
+      tag ? `${tag}[name]` : "input[name], textarea[name], select[name]",
     );
-    const list = [...tagCandidates].filter((el) => !el.closest("[data-rakufill-ui]"));
+    const list = [...tagCandidates].filter(
+      (el) => el.getAttribute("name") === locator.name && !el.closest("[data-rakufill-ui]"),
+    );
     if (locator.radioValue !== undefined) {
       return (
         list.find(
@@ -59,11 +64,6 @@ export function resolveLocator(locator: Locator, root: Document = document): For
     return isFormElement(el) ? el : null;
   }
   return null;
-}
-
-/** 属性セレクタの引用符内で安全になるようエスケープする（CSS.escape 非依存） */
-function escapeAttrValue(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 function isFormElement(el: Element | null): el is FormElement {

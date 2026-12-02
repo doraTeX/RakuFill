@@ -6,16 +6,15 @@ import { resolveLocator } from "./locator";
  * 見つからないフィールドは黙ってスキップし、未適用のものを返す（リトライ用）。
  * 保存データに無い新設フィールドには一切触れない。
  */
-export function applyFields(fields: FieldRecord[]): FieldRecord[] {
+export function applyFields(fields: FieldRecord[], signal?: AbortSignal): FieldRecord[] {
   const remaining: FieldRecord[] = [];
   for (const field of fields) {
-    const el = resolveLocator(field.locator);
-    if (!el) {
-      remaining.push(field);
-      continue;
-    }
+    if (signal?.aborted) break;
     try {
-      applyOne(el, field);
+      const tag = field.kind === "textarea" ? "textarea"
+        : field.kind === "select" || field.kind === "select-multiple" ? "select" : "input";
+      const el = resolveLocator(field.locator, document, tag);
+      if (!el || !applyOne(el, field)) remaining.push(field);
     } catch {
       // 個別フィールドの失敗で全体を止めない
     }
@@ -23,10 +22,11 @@ export function applyFields(fields: FieldRecord[]): FieldRecord[] {
   return remaining;
 }
 
-function applyOne(el: Element, field: FieldRecord): void {
+/** 選択肢がまだ揃っていない場合は false を返してリトライする。 */
+function applyOne(el: Element, field: FieldRecord): boolean {
   switch (field.kind) {
     case "text":
-      if (el instanceof HTMLInputElement) setNativeValue(el, field.value ?? "");
+      if (el instanceof HTMLInputElement && isValueInput(el)) setNativeValue(el, field.value ?? "");
       break;
     case "textarea":
       if (el instanceof HTMLTextAreaElement) setNativeValue(el, field.value ?? "");
@@ -34,22 +34,25 @@ function applyOne(el: Element, field: FieldRecord): void {
     case "checkbox":
     case "radio":
       // click() ならフレームワークのハンドラも含めて自然に発火する
-      if (el instanceof HTMLInputElement && el.checked !== (field.checked ?? false)) {
+      if (el instanceof HTMLInputElement && el.type === field.kind && el.checked !== (field.checked ?? false)) {
         el.click();
       }
       break;
     case "select":
-      if (el instanceof HTMLSelectElement && field.value !== undefined) {
+      if (el instanceof HTMLSelectElement && !el.multiple && field.value !== undefined) {
         const option = [...el.options].find((o) => o.value === field.value);
-        if (option && el.value !== field.value) {
+        if (!option) return false;
+        if (el.value !== field.value) {
           el.value = field.value;
           dispatchEvents(el, ["input", "change"]);
         }
       }
       break;
     case "select-multiple":
-      if (el instanceof HTMLSelectElement && field.values) {
+      if (el instanceof HTMLSelectElement && el.multiple && field.values) {
         const wanted = new Set(field.values);
+        const available = new Set([...el.options].map((option) => option.value));
+        if (field.values.some((value) => !available.has(value))) return false;
         let changed = false;
         for (const option of el.options) {
           const next = wanted.has(option.value);
@@ -62,6 +65,11 @@ function applyOne(el: Element, field: FieldRecord): void {
       }
       break;
   }
+  return true;
+}
+
+function isValueInput(el: HTMLInputElement): boolean {
+  return !["file", "hidden", "submit", "button", "reset", "image", "checkbox", "radio"].includes(el.type);
 }
 
 /**
@@ -95,22 +103,25 @@ const RETRY_DEBOUNCE_MS = 200;
  * 即時適用し、未解決のフィールドが残る場合は SPA の遅延レンダリングに備えて
  * DOM 変化を監視しながら最大 10 秒間リトライする。
  */
-export function applyFieldsWithRetry(fields: FieldRecord[]): void {
-  let remaining = applyFields(fields);
-  if (remaining.length === 0) return;
+export function applyFieldsWithRetry(fields: FieldRecord[], signal: AbortSignal): void {
+  let remaining = applyFields(fields, signal);
+  if (signal.aborted || remaining.length === 0) return;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = setTimeout(() => stop(), RETRY_WINDOW_MS);
   const observer = new MutationObserver(() => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      remaining = applyFields(remaining);
+      remaining = applyFields(remaining, signal);
       if (remaining.length === 0) stop();
     }, RETRY_DEBOUNCE_MS);
   });
   const stop = () => {
     clearTimeout(timer);
+    clearTimeout(deadline);
     observer.disconnect();
+    signal.removeEventListener("abort", stop);
   };
+  signal.addEventListener("abort", stop, { once: true });
   observer.observe(document.documentElement, { childList: true, subtree: true });
-  setTimeout(stop, RETRY_WINDOW_MS);
 }

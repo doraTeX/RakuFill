@@ -14,7 +14,7 @@ export function captureFields(options: CaptureOptions = {}): FieldRecord[] {
   const records: FieldRecord[] = [];
   for (const el of collectFormElements()) {
     if (el instanceof HTMLInputElement) {
-      if (el.type === "file" || el.type === "hidden") continue;
+      if (["file", "hidden", "submit", "button", "reset", "image"].includes(el.type)) continue;
       if (el.type === "password" && !options.includePasswords) continue;
       const locator = buildLocator(el);
       if (el.type === "checkbox") {
