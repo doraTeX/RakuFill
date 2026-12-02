@@ -1,6 +1,7 @@
 import type { Profile } from "../shared/types";
 import { t } from "../shared/i18n";
 import { isSubmitEnter } from "../shared/keyboard";
+import { BAR_HEIGHT, trackPageOffset } from "./bar-offset";
 
 export interface BarCallbacks {
   onSaveRequested(name: string): void | Promise<void>;
@@ -12,14 +13,25 @@ let host: HTMLDivElement | null = null;
 let shadow: ShadowRoot | null = null;
 let callbacks: BarCallbacks | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let preparePageOffset: (() => void) | undefined;
 
 const STYLE = `
-:host { all: initial; }
+:host {
+  all: initial;
+  display: block; position: sticky; top: 0; z-index: 2147483647;
+  height: 0; flex: none; grid-column: 1 / -1;
+  transition: height 220ms ease;
+}
+:host([data-open]) { height: ${BAR_HEIGHT}px; }
+@media (prefers-reduced-motion: reduce) {
+  :host { transition: none; }
+}
 * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+.bar-frame { position: absolute; inset: 0; overflow: clip; }
 .bar {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647;
+  position: absolute; bottom: 0; left: 0; right: 0;
   display: flex; align-items: center; gap: 8px;
-  height: 40px; padding: 0 12px;
+  height: ${BAR_HEIGHT}px; padding: 0 12px;
   background: #312e81; color: #fff;
   font-size: 13px; line-height: 1;
   box-shadow: 0 2px 8px rgba(0,0,0,.25);
@@ -27,7 +39,7 @@ const STYLE = `
 .brand { font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
 .brand .accent { color: #fbbf24; }
 select {
-  flex: 0 1 260px; min-width: 120px; height: 26px;
+  flex: 0 1 260px; min-width: 0; height: 26px;
   border: none; border-radius: 4px; padding: 0 6px;
   background: #eef2ff; color: #1e1b4b; font-size: 13px;
 }
@@ -41,7 +53,7 @@ button.ghost:hover { background: rgba(255,255,255,.12); color: #fff; }
 button.close { padding: 0 8px; font-size: 15px; }
 .spacer { flex: 1; }
 .save-panel {
-  position: fixed; top: 44px; right: 12px; z-index: 2147483647;
+  position: fixed; top: ${BAR_HEIGHT + 4}px; right: 12px; z-index: 2147483647;
   display: flex; align-items: center; gap: 6px;
   padding: 10px 12px; border-radius: 8px;
   background: #fff; color: #1e1b4b;
@@ -60,7 +72,6 @@ button.close { padding: 0 8px; font-size: 15px; }
   opacity: 0; transition: opacity .2s;
 }
 .toast.show { opacity: 1; }
-.hidden { display: none !important; }
 `;
 
 export function initBar(cb: BarCallbacks): void {
@@ -77,8 +88,12 @@ function ensureBar(): ShadowRoot {
   style.textContent = STYLE;
   shadow.append(style);
 
+  const frame = document.createElement("div");
+  frame.className = "bar-frame";
+  frame.inert = true;
+
   const bar = document.createElement("div");
-  bar.className = "bar hidden";
+  bar.className = "bar";
   bar.part = "bar";
 
   const brand = document.createElement("span");
@@ -110,22 +125,30 @@ function ensureBar(): ShadowRoot {
   closeBtn.addEventListener("click", () => hideBar());
 
   bar.append(brand, select, saveBtn, spacer, dashBtn, closeBtn);
-  shadow.append(bar);
-  document.documentElement.append(host);
+  frame.append(bar);
+  shadow.append(frame);
+  document.body.before(host);
+  preparePageOffset = trackPageOffset(host);
   return shadow;
 }
 
 export function showBar(): void {
-  ensureBar().querySelector(".bar")?.classList.remove("hidden");
+  const frame = ensureBar().querySelector<HTMLDivElement>(".bar-frame")!;
+  if (isBarVisible()) return;
+  preparePageOffset?.();
+  host?.setAttribute("data-open", "");
+  frame.inert = false;
 }
 
 export function hideBar(): void {
-  shadow?.querySelector(".bar")?.classList.add("hidden");
+  host?.removeAttribute("data-open");
+  const frame = shadow?.querySelector<HTMLDivElement>(".bar-frame");
+  if (frame) frame.inert = true;
   closeSavePanel();
 }
 
 export function isBarVisible(): boolean {
-  return !!shadow && !shadow.querySelector(".bar")?.classList.contains("hidden");
+  return host?.hasAttribute("data-open") ?? false;
 }
 
 export function toggleBar(): void {
