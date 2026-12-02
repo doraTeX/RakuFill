@@ -29,5 +29,4 @@ export default defineManifest({
     },
   ],
   permissions: ["storage", "contextMenus"],
-  host_permissions: ["<all_urls>"],
 });

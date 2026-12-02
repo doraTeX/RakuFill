@@ -57,7 +57,7 @@ Recommended sizes: 1280x800 or 640x400.
 | --- | --- |
 | `storage` | Used to save and load user-created form snapshots and extension settings. |
 | `contextMenus` | Used to add a Dashboard item to the toolbar icon context menu. |
-| `host_permissions` (`<all_urls>`) | RakuFill's core purpose is to read and restore form inputs on arbitrary pages chosen by the user. The target websites cannot be known in advance, so broad host access is required. Password fields are excluded by default and are saved only if the user explicitly enables that setting. Saved data is not sent to the developer or to third-party servers. |
+| Content script site access (`<all_urls>`) | RakuFill needs to read and restore form inputs on pages chosen by the user. Those pages cannot be known in advance. Password fields are saved only if the user explicitly enables that setting. Saved data stays on the device unless the user enables Chrome sync. |
 
 ## Single Purpose Statement
 

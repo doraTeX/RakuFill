@@ -16,14 +16,14 @@ RakuFill を Chrome ウェブストアで公開するまでの手順。
 - **スクリーンショット**: 1280×800 または 640×400 を**最低 1 枚**（実際にバーやダッシュボードが動いている画面を撮ると良い、構図案は [docs/STORE_LISTING.ja.md](STORE_LISTING.ja.md) 参照）※要撮影、未作成
 - **プロモタイル**（任意だが推奨）: 440×280 の小タイル ※未作成
 - **説明文**: 英語ドラフトは [docs/STORE_LISTING.md](STORE_LISTING.md)、日本語ドラフトは [docs/STORE_LISTING.ja.md](STORE_LISTING.ja.md) に用意済み
-- **プライバシーポリシーの URL**: `host_permissions: ["<all_urls>"]` や `storage` 権限を使っているため、Chrome Web Store は**プライバシーポリシーの提出を要求**する。英語文面は [docs/PRIVACY_POLICY.md](PRIVACY_POLICY.md)、日本語文面は [docs/PRIVACY_POLICY.ja.md](PRIVACY_POLICY.ja.md) を GitHub Pages 等でホストして URL を用意する
+- **プライバシーポリシーの URL**: 保存したフォーム入力値の扱いを説明するポリシーの公開 URL を用意する。英語文面は [docs/PRIVACY_POLICY.md](PRIVACY_POLICY.md)、日本語文面は [docs/PRIVACY_POLICY.ja.md](PRIVACY_POLICY.ja.md) を参照
 
 ## 3. マニフェストの公開用調整
 
 [src/manifest.ts](../src/manifest.ts) で確認・調整する。
 
 - `version` はストアへアップロードするたびに上げる。同じバージョンの ZIP は再アップロードできないため、パッケージ作成前に `package.json` と揃えて更新する
-- `<all_urls>` の `host_permissions` は審査で**理由の説明を求められやすい**項目。審査時の「単一目的の説明」欄に「ユーザー自身が任意のページでフォーム入力を保存・復元するため、全サイトへのアクセスが必要」と明記する
+- コンテンツスクリプトの `matches` に `<all_urls>` を指定している。ユーザーが任意のページでフォーム入力を保存・復元できるようにするためと説明する
 - `tabs` 権限は使用しない。SPA の URL 変化は content script 側で Navigation API の `currententrychange` イベント、`popstate`、`hashchange` と補助的な定期確認で検知する
 - `manifest_version: 3` は既に対応済み（MV2 は新規審査が通らないため必須）
 
@@ -41,7 +41,7 @@ cd dist && zip -r ../rakufill.zip . && cd ..
 1. 「新しいアイテム」→ ZIP をアップロード
 2. ストア掲載情報（説明・スクリーンショット・カテゴリ「生産性」など）を入力。英語文面は [docs/STORE_LISTING.md](STORE_LISTING.md)、日本語文面は [docs/STORE_LISTING.ja.md](STORE_LISTING.ja.md) のドラフトを利用可能
 3. プライバシー慣行タブで、収集データの有無とプライバシーポリシー URL を入力。保存データは開発者サーバーへ送らないが、フォーム入力値を扱い、設定次第でパスワード欄も保存され得る点を説明とポリシー URL で明示する
-4. 単一目的の説明、権限の正当化理由（`storage`/`contextMenus`/`host_permissions`）を記入。文面ドラフトは [docs/STORE_LISTING.md](STORE_LISTING.md) / [docs/STORE_LISTING.ja.md](STORE_LISTING.ja.md) の該当節を参照
+4. 単一目的の説明と、`storage`、`contextMenus`、コンテンツスクリプトのサイトアクセスを使用する理由を記入する。文面ドラフトは [docs/STORE_LISTING.md](STORE_LISTING.md) / [docs/STORE_LISTING.ja.md](STORE_LISTING.ja.md) の該当節を参照
 5. 公開範囲（全ユーザー公開 / 限定公開 / 自分のみのテスト）を選択
 
 ## 6. 審査・公開

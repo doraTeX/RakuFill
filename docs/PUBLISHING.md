@@ -18,14 +18,14 @@ The built `dist/` package is not enough by itself. Prepare:
 - **Screenshots**: at least one 1280x800 or 640x400 screenshot. Capture the RakuFill bar and/or dashboard in actual use.
 - **Promotional tile**: optional but recommended, 440x280.
 - **Listing text**: English draft: [STORE_LISTING.md](STORE_LISTING.md). Japanese draft: [STORE_LISTING.ja.md](STORE_LISTING.ja.md).
-- **Privacy policy URL**: Chrome Web Store requires a privacy policy because RakuFill uses `host_permissions: ["<all_urls>"]` and `storage`. English policy: [PRIVACY_POLICY.md](PRIVACY_POLICY.md). Japanese policy: [PRIVACY_POLICY.ja.md](PRIVACY_POLICY.ja.md).
+- **Privacy policy URL**: Use a publicly reachable URL for the policy explaining how RakuFill handles saved form data. English policy: [PRIVACY_POLICY.md](PRIVACY_POLICY.md). Japanese policy: [PRIVACY_POLICY.ja.md](PRIVACY_POLICY.ja.md).
 
 ## 3. Manifest Checklist
 
 Check [src/manifest.ts](../src/manifest.ts):
 
 - `version` is bumped for every store upload. The Chrome Web Store rejects a ZIP whose version already exists, so raise it (and `package.json`) before packaging.
-- `<all_urls>` host permissions are required because users can save and restore forms on arbitrary websites. Explain this clearly in the single-purpose and permission-justification fields.
+- The content script declares `<all_urls>` in `matches` because users can save and restore forms on arbitrary websites. Explain this in the single-purpose and permission-justification fields.
 - `tabs` permission is not used. The content script detects SPA URL changes through the Navigation API's `currententrychange` event, `popstate`, `hashchange`, and a periodic URL check as a fallback.
 - Manifest V3 is used.
 
@@ -43,7 +43,7 @@ Upload this ZIP. `node_modules` and source files are not included in `dist/`.
 1. Choose "New item" and upload the ZIP.
 2. Fill in the store listing: description, screenshots, category "Productivity", and locale text. Use [STORE_LISTING.md](STORE_LISTING.md) and [STORE_LISTING.ja.md](STORE_LISTING.ja.md).
 3. Fill in privacy practices and the privacy policy URL. RakuFill does not send saved data to the developer's server, but it handles form input values and can save password fields if the user explicitly enables that setting.
-4. Fill in the single-purpose statement and permission justifications for `storage`, `contextMenus`, and `host_permissions`.
+4. Fill in the single-purpose statement and permission justifications for `storage`, `contextMenus`, and content script site access.
 5. Choose public, unlisted, or trusted-tester distribution.
 
 ## 6. Review And Release

@@ -47,7 +47,7 @@ Users can delete saved snapshots or all data for a URL from the dashboard. Unins
 | --- | --- |
 | `storage` | Save and load snapshots and extension settings. |
 | `contextMenus` | Add a Dashboard item to the toolbar icon context menu. |
-| `host_permissions` (`<all_urls>`) | Read and write form fields on pages selected by the user. This broad access is required because users can save and restore forms on arbitrary websites. |
+| Content script site access (`<all_urls>`) | Read and write form fields on pages selected by the user. Users can save and restore forms on arbitrary websites. |
 
 ## Contact
 
