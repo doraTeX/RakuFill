@@ -2,10 +2,8 @@ import type { Message } from "../shared/types";
 import {
   applyRemoteData,
   DATA_KEYS,
-  getDataUpdatedAt,
-  getSettings,
-  getSites,
   getSyncEnabled,
+  getSyncState,
   setSyncError,
 } from "../shared/storage";
 import { parsePayload, readRemote, writeRemote } from "../shared/sync";
@@ -99,32 +97,28 @@ async function runReconcile(): Promise<void> {
 async function reconcile(): Promise<void> {
   if (!(await getSyncEnabled())) return;
 
-  const [settings, sites, localUpdatedAt] = await Promise.all([
-    getSettings(),
-    getSites(),
-    getDataUpdatedAt(),
-  ]);
-  const localPayload = JSON.stringify({ settings, sites });
   const remote = await readRemote();
+  const parsed = remote ? parsePayload(remote.payload) : null;
+  if (remote && !parsed) throw new Error("Invalid Chrome sync data");
 
-  if (remote && remote.payload === localPayload) {
+  // クラウド読み取り中に保存されたローカル編集と同期設定も比較に含める。
+  const { settings, sites, updatedAt, enabled } = await getSyncState();
+  if (!enabled) return;
+  const localPayload = JSON.stringify({ settings, sites });
+  if (remote?.payload === localPayload) {
     await setSyncError(null);
     return;
   }
 
-  if (remote && remote.meta.updatedAt > localUpdatedAt) {
+  if (remote && parsed && remote.meta.updatedAt > updatedAt) {
     // クラウド側が新しい → この端末へ取り込む
-    const parsed = parsePayload(remote.payload);
-    if (parsed) {
-      await applyRemoteData(parsed.settings, parsed.sites, remote.meta.updatedAt);
-      await setSyncError(null);
-      return;
-    }
-    // クラウド側が壊れている場合はローカルで上書きする
+    await applyRemoteData(parsed.settings, parsed.sites, remote.meta.updatedAt);
+    await setSyncError(null);
+    return;
   }
 
-  // ローカル側が新しい（またはクラウドが空/不正）→ push
-  await writeRemote(localPayload, localUpdatedAt || Date.now());
+  // ローカル側が新しい（またはクラウドが空）→ push
+  await writeRemote(localPayload, updatedAt || Date.now());
   await setSyncError(null);
 }
 

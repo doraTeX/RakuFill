@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { joinChunks, parsePayload, splitIntoChunks } from "../src/shared/sync";
+import { describe, expect, it, vi } from "vitest";
+import { joinChunks, parsePayload, readRemote, splitIntoChunks } from "../src/shared/sync";
 
 function roundTrip(payload: string): string | null {
   const chunks = splitIntoChunks(payload);
@@ -65,4 +65,20 @@ describe("parsePayload", () => {
     expect(parsePayload(JSON.stringify({ sites: {} }))).toBeNull();
     expect(parsePayload(JSON.stringify("just a string"))).toBeNull();
   });
+});
+
+it("未同期と不完全な同期データを区別し、読み込みは一回で行う", async () => {
+  const get = vi.fn()
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ meta: { updatedAt: 1, chunkCount: 2 }, data0: "a" })
+    .mockResolvedValueOnce({ meta: { updatedAt: 1, chunkCount: 2 }, data0: "a", data1: "b" });
+  vi.stubGlobal("chrome", { storage: { sync: { get } } });
+  try {
+    await expect(readRemote()).resolves.toBeNull();
+    await expect(readRemote()).rejects.toThrow("Incomplete Chrome sync data");
+    await expect(readRemote()).resolves.toMatchObject({ payload: "ab" });
+    expect(get.mock.calls).toEqual([[null], [null], [null]]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

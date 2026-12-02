@@ -49,15 +49,17 @@ export function joinChunks(items: Record<string, unknown>, chunkCount: number): 
 }
 
 export async function readRemote(): Promise<{ meta: SyncMeta; payload: string } | null> {
-  const metaRes = await chrome.storage.sync.get(META_KEY);
-  const meta = metaRes[META_KEY] as SyncMeta | undefined;
-  if (!meta || typeof meta.chunkCount !== "number" || typeof meta.updatedAt !== "number") {
-    return null;
+  // メタデータと各チャンクを同じストレージスナップショットから読む。
+  const items = await chrome.storage.sync.get(null);
+  const meta = items[META_KEY] as SyncMeta | undefined;
+  if (!meta && !Object.keys(items).some((key) => /^data\d+$/.test(key))) return null;
+  if (!meta || !Number.isSafeInteger(meta.chunkCount) || meta.chunkCount < 1 ||
+      meta.chunkCount >= Object.keys(items).length || !Number.isFinite(meta.updatedAt)) {
+    throw new Error("Incomplete Chrome sync data");
   }
-  const keys = Array.from({ length: meta.chunkCount }, (_, i) => `${CHUNK_PREFIX}${i}`);
-  const items = await chrome.storage.sync.get(keys);
   const payload = joinChunks(items, meta.chunkCount);
-  return payload === null ? null : { meta, payload };
+  if (payload === null) throw new Error("Incomplete Chrome sync data");
+  return { meta, payload };
 }
 
 export async function writeRemote(payload: string, updatedAt: number): Promise<void> {

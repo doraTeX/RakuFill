@@ -31,14 +31,19 @@ export async function setSites(sites: Record<string, SiteEntry>): Promise<void> 
   await chrome.storage.local.set({ [SITES_KEY]: sites, [UPDATED_AT_KEY]: Date.now() });
 }
 
-export async function getDataUpdatedAt(): Promise<number> {
-  const res = await chrome.storage.local.get(UPDATED_AT_KEY);
-  return (res[UPDATED_AT_KEY] as number | undefined) ?? 0;
+export async function getSyncState(): Promise<StoreData & { updatedAt: number; enabled: boolean }> {
+  const res = await chrome.storage.local.get([...DATA_KEYS]);
+  return {
+    settings: normalizeSettings(res[SETTINGS_KEY]),
+    sites: (res[SITES_KEY] as Record<string, SiteEntry> | undefined) ?? {},
+    updatedAt: (res[UPDATED_AT_KEY] as number | undefined) ?? 0,
+    enabled: res[SYNC_ENABLED_KEY] === true,
+  };
 }
 
 export async function getSyncEnabled(): Promise<boolean> {
   const res = await chrome.storage.local.get(SYNC_ENABLED_KEY);
-  return (res[SYNC_ENABLED_KEY] as boolean | undefined) ?? false;
+  return res[SYNC_ENABLED_KEY] === true;
 }
 
 export async function setSyncEnabled(enabled: boolean): Promise<void> {
