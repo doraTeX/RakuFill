@@ -4,10 +4,11 @@ import { t } from "../shared/i18n";
 import { urlKeyOf } from "../shared/url-key";
 import { captureFields } from "./capture";
 import { applyFieldsWithRetry } from "./apply";
-import { initBar, setProfiles, showBar, showToast, toggleBar } from "./bar";
+import { hideBar, initBar, setProfiles, showBar, showToast, toggleBar } from "./bar";
 
 /** このナビゲーションで自動適用済みの urlKey（SPA 遷移で戻ってきた場合の二重適用防止） */
 const autoAppliedFor = new Set<string>();
+let pageCheckId = 0;
 
 function currentUrlKey(): string | null {
   return urlKeyOf(location.href);
@@ -17,6 +18,7 @@ async function refreshBarProfiles(): Promise<void> {
   const key = currentUrlKey();
   if (!key) return;
   const site = await getSite(key);
+  if (key !== currentUrlKey()) return;
   setProfiles(site?.profiles ?? [], site?.lastUsedProfileId ?? null);
 }
 
@@ -56,18 +58,21 @@ async function handleSelect(profileId: string): Promise<void> {
  * 設定が ON なら最後に使ったプロファイルを自動適用する。
  */
 async function checkPage(): Promise<void> {
+  const checkId = ++pageCheckId;
   const key = currentUrlKey();
   if (!key) return;
+  const isCurrentPage = () => checkId === pageCheckId && key === currentUrlKey();
   const site = await getSite(key);
-  if (!site || site.profiles.length === 0) return;
+  if (!isCurrentPage() || !site?.profiles.length) return;
 
+  setProfiles(site.profiles, site.lastUsedProfileId);
   showBar();
-  await refreshBarProfiles();
 
   if (autoAppliedFor.has(key)) return;
-  autoAppliedFor.add(key);
 
   const settings = await getSettings();
+  if (!isCurrentPage()) return;
+  autoAppliedFor.add(key);
   if (!settings.autoApplyEnabled) return;
   const last =
     site.profiles.find((p) => p.id === site.lastUsedProfileId) ?? site.profiles[0];
@@ -96,27 +101,18 @@ function handleUrlMaybeChanged(): void {
   const next = currentUrlKey();
   if (next === lastUrlKey) return;
   lastUrlKey = next;
+  hideBar();
   void checkPage();
 }
 
 function installUrlWatcher(): void {
-  const wrapHistoryMethod = (name: "pushState" | "replaceState") => {
-    const original = history[name];
-    history[name] = function (...args) {
-      const result = original.apply(this, args);
-      queueMicrotask(handleUrlMaybeChanged);
-      return result;
-    };
-  };
-
-  wrapHistoryMethod("pushState");
-  wrapHistoryMethod("replaceState");
+  // ページ側の History API による遷移も、分離ワールドから検知する。
+  const { navigation } = window as Window & { navigation?: EventTarget };
+  navigation?.addEventListener("currententrychange", handleUrlMaybeChanged);
   addEventListener("popstate", handleUrlMaybeChanged);
   addEventListener("hashchange", handleUrlMaybeChanged);
 
-  // Fallback for pages that overwrite history.pushState/replaceState after
-  // this content script has wrapped them. This preserves SPA detection without
-  // bringing back the broader tabs permission.
+  // Navigation API のイベントが利用できないページ用。
   setInterval(handleUrlMaybeChanged, 1000);
 }
 

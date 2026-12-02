@@ -26,7 +26,7 @@ Check [src/manifest.ts](../src/manifest.ts):
 
 - `version` is bumped for every store upload. The Chrome Web Store rejects a ZIP whose version already exists, so raise it (and `package.json`) before packaging.
 - `<all_urls>` host permissions are required because users can save and restore forms on arbitrary websites. Explain this clearly in the single-purpose and permission-justification fields.
-- `tabs` permission is not used. SPA URL changes are detected in the content script through `history.pushState` / `replaceState`, `popstate`, `hashchange`, and a low-frequency URL check fallback.
+- `tabs` permission is not used. The content script detects SPA URL changes through the Navigation API's `currententrychange` event, `popstate`, `hashchange`, and a periodic URL check as a fallback.
 - Manifest V3 is used.
 
 ## 4. Build The Upload ZIP
