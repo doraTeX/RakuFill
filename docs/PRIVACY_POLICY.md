@@ -31,6 +31,8 @@ The developer does not operate an independent server to collect or store this da
 
 The dashboard also provides export/import features for JSON backup files. These are local file operations initiated by the user.
 
+Saved form values, including any saved passwords or other sensitive values, are stored without additional encryption by RakuFill. They are included in JSON backups and in Chrome sync when enabled. The password-saving preference is not synchronized across devices.
+
 ## Sharing With Third Parties
 
 RakuFill does not share, sell, or provide saved data to third parties. It does not include advertising, analytics, or tracking features.

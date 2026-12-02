@@ -104,15 +104,21 @@ async function reconcile(): Promise<void> {
   // クラウド読み取り中に保存されたローカル編集と同期設定も比較に含める。
   const { settings, sites, updatedAt, enabled } = await getSyncState();
   if (!enabled) return;
-  const localPayload = JSON.stringify({ settings, sites });
-  if (remote?.payload === localPayload) {
+  const payloadFor = (autoApplyEnabled: boolean, sitesToSync: typeof sites) =>
+    JSON.stringify({ settings: { autoApplyEnabled }, sites: sitesToSync });
+  const localPayload = payloadFor(settings.autoApplyEnabled, sites);
+  if (parsed && payloadFor(parsed.settings.autoApplyEnabled, parsed.sites) === localPayload) {
     await setSyncError(null);
     return;
   }
 
   if (remote && parsed && remote.meta.updatedAt > updatedAt) {
     // クラウド側が新しい → この端末へ取り込む
-    await applyRemoteData(parsed.settings, parsed.sites, remote.meta.updatedAt);
+    await applyRemoteData(
+      { ...settings, autoApplyEnabled: parsed.settings.autoApplyEnabled },
+      parsed.sites,
+      remote.meta.updatedAt,
+    );
     await setSyncError(null);
     return;
   }

@@ -1,4 +1,4 @@
-import type { Profile, SiteEntry } from "../shared/types";
+import type { Profile, Settings, SiteEntry } from "../shared/types";
 import {
   deleteSite,
   exportBackup,
@@ -46,6 +46,7 @@ let jsonDebounce: ReturnType<typeof setTimeout> | undefined;
 let aliasDebounce: ReturnType<typeof setTimeout> | undefined;
 /** 自画面からの書き込みで再描画してカーソルを飛ばさないためのフラグ */
 let writingFromEditor = false;
+let pendingSettingWrites = Promise.resolve();
 
 function applyStaticTexts(): void {
   document.documentElement.lang = chrome.i18n.getUILanguage();
@@ -318,13 +319,13 @@ siteFilter.addEventListener("input", () => {
 
 siteAliasInput.addEventListener("input", () => {
   clearTimeout(aliasDebounce);
+  const key = selectedUrlKey;
+  const alias = siteAliasInput.value.trim();
+  if (!key) return;
   aliasDebounce = setTimeout(async () => {
-    const key = selectedUrlKey;
-    if (!key) return;
     const sites = await getSites();
     const entry = sites[key];
     if (!entry) return;
-    const alias = siteAliasInput.value.trim();
     if (alias) entry.alias = alias;
     else delete entry.alias;
     await setSite(key, entry);
@@ -371,7 +372,7 @@ jsonEditor.addEventListener("input", () => {
     await renderSiteList();
     const sites = await getSites();
     const updated = sites[key];
-    if (updated) {
+    if (updated && selectedUrlKey === key) {
       if (document.activeElement !== siteAliasInput) {
         siteAliasInput.value = updated.alias ?? "";
       }
@@ -389,23 +390,32 @@ deleteSiteBtn.addEventListener("click", async () => {
   selectedUrlKey = null;
 });
 
-autoApplyCheckbox.addEventListener("change", () => {
-  void setSettings({
-    autoApplyEnabled: autoApplyCheckbox.checked,
-    savePasswordsEnabled: savePasswordsCheckbox.checked,
-  });
-});
+function changeSetting(key: keyof Settings, checked: boolean): void {
+  pendingSettingWrites = pendingSettingWrites
+    .then(async () => setSettings({ ...await getSettings(), [key]: checked }))
+    .catch(() => alert(t("settingsWriteError")));
+}
 
+autoApplyCheckbox.addEventListener("change", () => {
+  changeSetting("autoApplyEnabled", autoApplyCheckbox.checked);
+});
 savePasswordsCheckbox.addEventListener("change", () => {
-  void setSettings({
-    autoApplyEnabled: autoApplyCheckbox.checked,
-    savePasswordsEnabled: savePasswordsCheckbox.checked,
-  });
+  if (savePasswordsCheckbox.checked && !confirm(t("confirmPasswordSaving"))) {
+    savePasswordsCheckbox.checked = false;
+    return;
+  }
+  changeSetting("savePasswordsEnabled", savePasswordsCheckbox.checked);
 });
 
 syncEnabledCheckbox.addEventListener("change", () => {
-  // 書き込むと background がそれを検知して即座に同期（push/pull）を行う
-  void setSyncEnabled(syncEnabledCheckbox.checked);
+  const enabled = syncEnabledCheckbox.checked;
+  if (enabled && !confirm(t("confirmCloudSync"))) {
+    syncEnabledCheckbox.checked = false;
+    return;
+  }
+  pendingSettingWrites = pendingSettingWrites
+    .then(() => setSyncEnabled(enabled))
+    .catch(() => alert(t("settingsWriteError")));
 });
 
 function downloadJson(filename: string, text: string): void {
@@ -419,6 +429,7 @@ function downloadJson(filename: string, text: string): void {
 }
 
 exportBtn.addEventListener("click", async () => {
+  if (!confirm(t("confirmExport"))) return;
   const json = await exportBackup();
   const pad = (n: number) => String(n).padStart(2, "0");
   const d = new Date();
@@ -450,7 +461,15 @@ importFileInput.addEventListener("change", async () => {
 
   if (!confirm(t("confirmImport"))) return;
 
-  await importBackup(payload);
+  clearTimeout(aliasDebounce);
+  clearTimeout(jsonDebounce);
+  try {
+    await pendingSettingWrites;
+    await importBackup(payload);
+  } catch {
+    alert(t("importWriteError"));
+    return;
+  }
   selectedUrlKey = null;
   autoApplyCheckbox.checked = payload.settings.autoApplyEnabled;
   savePasswordsCheckbox.checked = payload.settings.savePasswordsEnabled;
@@ -460,16 +479,21 @@ importFileInput.addEventListener("change", async () => {
 });
 
 onStoreChanged(() => {
+  void renderSettings();
   if (writingFromEditor) return;
   void render();
 });
 
-async function init(): Promise<void> {
-  applyStaticTexts();
-  const settings = await getSettings();
+async function renderSettings(): Promise<void> {
+  const [settings, syncEnabled] = await Promise.all([getSettings(), getSyncEnabled()]);
   autoApplyCheckbox.checked = settings.autoApplyEnabled;
   savePasswordsCheckbox.checked = settings.savePasswordsEnabled;
-  syncEnabledCheckbox.checked = await getSyncEnabled();
+  syncEnabledCheckbox.checked = syncEnabled;
+}
+
+async function init(): Promise<void> {
+  applyStaticTexts();
+  await renderSettings();
   await render();
 }
 

@@ -28,7 +28,7 @@ npm run icons
 
 RakuFill stores data only in Chrome extension storage: `chrome.storage.local`, and `chrome.storage.sync` when cloud sync is enabled. It does not send saved form data to the developer's server or to any third-party server.
 
-Password fields are excluded by default. If you enable "Allow saving password fields", password field values can be saved in plain text like other form values. Be careful on shared computers and when cloud sync is enabled.
+Password fields are excluded by default. If you enable "Allow saving password fields", password field values can be saved in plain text like other form values. Saved values are included in JSON backups and in Chrome sync when enabled. The password-saving preference is local to each device.
 
 Saved fields include ordinary `input` fields, `textarea`, and `select` elements. `type=file` and `type=hidden` are always excluded. `type=password` is excluded unless explicitly enabled.
 
