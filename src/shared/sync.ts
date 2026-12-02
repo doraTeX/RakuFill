@@ -19,6 +19,11 @@ const CHUNK_PREFIX = "data";
  */
 const CHUNK_CHARS = 2000;
 
+export const REMOTE_SYNC_ERROR = "invalidRemoteSyncSnapshot";
+export const LOCAL_SYNC_ERROR = "invalidLocalSyncSnapshot";
+
+export class SyncSnapshotError extends Error {}
+
 export interface SyncMeta {
   updatedAt: number;
   chunkCount: number;
@@ -55,10 +60,10 @@ export async function readRemote(): Promise<{ meta: SyncMeta; payload: string } 
   if (!meta && !Object.keys(items).some((key) => /^data\d+$/.test(key))) return null;
   if (!meta || !Number.isSafeInteger(meta.chunkCount) || meta.chunkCount < 1 ||
       meta.chunkCount >= Object.keys(items).length || !Number.isFinite(meta.updatedAt)) {
-    throw new Error("Incomplete Chrome sync data");
+    throw new SyncSnapshotError("Incomplete Chrome sync data");
   }
   const payload = joinChunks(items, meta.chunkCount);
-  if (payload === null) throw new Error("Incomplete Chrome sync data");
+  if (payload === null) throw new SyncSnapshotError("Incomplete Chrome sync data");
   return { meta, payload };
 }
 

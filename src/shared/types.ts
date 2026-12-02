@@ -61,4 +61,5 @@ export const DEFAULT_SETTINGS: Settings = {
 /** background ↔ content script 間のメッセージ */
 export type Message =
   | { type: "TOGGLE_BAR" }
-  | { type: "OPEN_DASHBOARD" };
+  | { type: "OPEN_DASHBOARD" }
+  | { type: "REPAIR_SYNC" };

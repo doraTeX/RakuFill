@@ -6,7 +6,10 @@ import {
   getSyncState,
   setSyncError,
 } from "../shared/storage";
-import { parsePayload, readRemote, writeRemote } from "../shared/sync";
+import { parseSites } from "../shared/site-entry";
+import {
+  LOCAL_SYNC_ERROR, REMOTE_SYNC_ERROR, SyncSnapshotError, parsePayload, readRemote, writeRemote,
+} from "../shared/sync";
 
 const DASHBOARD_MENU_ID = "rakufill-dashboard";
 const DASHBOARD_URL = "src/dashboard/index.html";
@@ -51,8 +54,12 @@ chrome.contextMenus.onClicked.addListener((info) => {
 });
 
 // バー内の「ダッシュボード」ボタン
-chrome.runtime.onMessage.addListener((message: Message) => {
+chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
   if (message.type === "OPEN_DASHBOARD") openDashboard();
+  if (message.type === "REPAIR_SYNC" && sender.url === chrome.runtime.getURL(DASHBOARD_URL)) {
+    void runReconcile(true).then(sendResponse);
+    return true;
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -69,22 +76,35 @@ const RECONCILE_DEBOUNCE_MS = 1500;
 let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
 let reconciling = false;
 let reconcileQueued = false;
+let remoteRetries = 0;
 
-function scheduleReconcile(): void {
+function scheduleReconcile(delay = RECONCILE_DEBOUNCE_MS): void {
   clearTimeout(reconcileTimer);
-  reconcileTimer = setTimeout(() => void runReconcile(), RECONCILE_DEBOUNCE_MS);
+  reconcileTimer = setTimeout(() => void runReconcile(), delay);
 }
 
-async function runReconcile(): Promise<void> {
+async function runReconcile(repair = false): Promise<boolean> {
   if (reconciling) {
     reconcileQueued = true;
-    return;
+    return false;
   }
+  clearTimeout(reconcileTimer);
   reconciling = true;
   try {
-    await reconcile();
+    const enabled = await reconcile(repair);
+    remoteRetries = 0;
+    return enabled;
   } catch (e) {
-    await setSyncError(e instanceof Error ? e.message : String(e));
+    if (e instanceof SyncSnapshotError) {
+      await setSyncError(REMOTE_SYNC_ERROR);
+      if (!repair && remoteRetries < 2) {
+        remoteRetries += 1;
+        scheduleReconcile(RECONCILE_DEBOUNCE_MS * (remoteRetries + 1));
+      }
+    } else {
+      await setSyncError(e instanceof Error ? e.message : String(e));
+    }
+    return false;
   } finally {
     reconciling = false;
     if (reconcileQueued) {
@@ -94,44 +114,59 @@ async function runReconcile(): Promise<void> {
   }
 }
 
-async function reconcile(): Promise<void> {
-  if (!(await getSyncEnabled())) return;
-
+async function readValidRemote() {
   const remote = await readRemote();
-  const parsed = remote ? parsePayload(remote.payload) : null;
-  if (remote && !parsed) throw new Error("Invalid Chrome sync data");
+  if (!remote) return null;
+  const parsed = parsePayload(remote.payload);
+  if (!parsed) throw new SyncSnapshotError("Invalid Chrome sync data");
+  return { updatedAt: remote.meta.updatedAt, ...parsed };
+}
+
+async function reconcile(repair: boolean): Promise<boolean> {
+  if (!(await getSyncEnabled())) return false;
+
+  const remote = await readValidRemote().catch((error: unknown) => {
+    if (repair && error instanceof SyncSnapshotError) return null;
+    throw error;
+  });
 
   // クラウド読み取り中に保存されたローカル編集と同期設定も比較に含める。
   const { settings, sites, updatedAt, enabled } = await getSyncState();
-  if (!enabled) return;
+  if (!enabled) return false;
+  let localSites;
+  try {
+    localSites = parseSites(sites);
+  } catch {
+    throw new Error(LOCAL_SYNC_ERROR);
+  }
   const payloadFor = (autoApplyEnabled: boolean, sitesToSync: typeof sites) =>
     JSON.stringify({ settings: { autoApplyEnabled }, sites: sitesToSync });
-  const localPayload = payloadFor(settings.autoApplyEnabled, sites);
-  if (parsed && payloadFor(parsed.settings.autoApplyEnabled, parsed.sites) === localPayload) {
+  const localPayload = payloadFor(settings.autoApplyEnabled, localSites);
+  if (remote && payloadFor(remote.settings.autoApplyEnabled, remote.sites) === localPayload) {
     await setSyncError(null);
-    return;
+    return true;
   }
 
-  if (remote && parsed && remote.meta.updatedAt > updatedAt) {
+  if (remote && remote.updatedAt > updatedAt) {
     // クラウド側が新しい → この端末へ取り込む
     await applyRemoteData(
-      { ...settings, autoApplyEnabled: parsed.settings.autoApplyEnabled },
-      parsed.sites,
-      remote.meta.updatedAt,
+      { ...settings, autoApplyEnabled: remote.settings.autoApplyEnabled },
+      remote.sites,
+      remote.updatedAt,
     );
     await setSyncError(null);
-    return;
+    return true;
   }
 
   // ローカル側が新しい（またはクラウドが空）→ push
   await writeRemote(localPayload, updatedAt || Date.now());
   await setSyncError(null);
+  return true;
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "sync") {
-    scheduleReconcile();
-  } else if (area === "local" && DATA_KEYS.some((key) => key in changes)) {
+  if (area === "sync" || (area === "local" && DATA_KEYS.some((key) => key in changes))) {
+    remoteRetries = 0;
     scheduleReconcile();
   }
 });

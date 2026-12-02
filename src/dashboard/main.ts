@@ -1,4 +1,4 @@
-import type { Profile, Settings, SiteEntry } from "../shared/types";
+import type { Message, Profile, Settings, SiteEntry } from "../shared/types";
 import {
   deleteSite,
   exportBackup,
@@ -14,6 +14,7 @@ import {
 } from "../shared/storage";
 import { parseSiteEntry, SiteEntryShapeError } from "../shared/site-entry";
 import { parseBackup } from "../shared/backup";
+import { LOCAL_SYNC_ERROR, REMOTE_SYNC_ERROR } from "../shared/sync";
 import { isSubmitEnter } from "../shared/keyboard";
 import { locateJsonError } from "../shared/json-lint";
 import { isLinkableUrl } from "../shared/url-key";
@@ -25,6 +26,7 @@ const autoApplyCheckbox = $<HTMLInputElement>("auto-apply");
 const savePasswordsCheckbox = $<HTMLInputElement>("save-passwords");
 const syncEnabledCheckbox = $<HTMLInputElement>("sync-enabled");
 const syncErrorText = $<HTMLParagraphElement>("sync-error");
+const repairSyncBtn = $<HTMLButtonElement>("repair-sync");
 const exportBtn = $<HTMLButtonElement>("export-btn");
 const importBtn = $<HTMLButtonElement>("import-btn");
 const importFileInput = $<HTMLInputElement>("import-file");
@@ -57,6 +59,7 @@ function applyStaticTexts(): void {
   $("auto-apply-label").textContent = t("settingAutoApply");
   $("save-passwords-label").textContent = t("settingSavePasswords");
   $("sync-enabled-label").textContent = t("settingSync");
+  repairSyncBtn.textContent = t("repairSyncLabel");
   exportBtn.textContent = t("exportLabel");
   importBtn.textContent = t("importLabel");
   $("sites-heading").textContent = t("sitesHeading");
@@ -258,11 +261,11 @@ async function renderDetail(): Promise<void> {
 }
 
 async function renderSyncStatus(): Promise<void> {
-  const error = await getSyncError();
-  syncErrorText.hidden = error === null;
-  if (error !== null) {
-    syncErrorText.textContent = t("syncError", error);
-  }
+  const [error, enabled] = await Promise.all([getSyncError(), getSyncEnabled()]);
+  syncErrorText.hidden = !enabled || error === null;
+  repairSyncBtn.hidden = !enabled || error !== REMOTE_SYNC_ERROR;
+  if (error === REMOTE_SYNC_ERROR || error === LOCAL_SYNC_ERROR) syncErrorText.textContent = t(error);
+  else if (error !== null) syncErrorText.textContent = t("syncError", error);
 }
 
 async function render(): Promise<void> {
@@ -416,6 +419,20 @@ syncEnabledCheckbox.addEventListener("change", () => {
   pendingSettingWrites = pendingSettingWrites
     .then(() => setSyncEnabled(enabled))
     .catch(() => alert(t("settingsWriteError")));
+});
+
+repairSyncBtn.addEventListener("click", async () => {
+  if (!confirm(t("confirmRepairSync"))) return;
+  repairSyncBtn.disabled = true;
+  try {
+    const repaired = await chrome.runtime.sendMessage({ type: "REPAIR_SYNC" } satisfies Message);
+    if (!repaired) alert(t("syncRepairFailed"));
+  } catch {
+    alert(t("syncRepairFailed"));
+  } finally {
+    repairSyncBtn.disabled = false;
+    void renderSyncStatus();
+  }
 });
 
 function downloadJson(filename: string, text: string): void {
