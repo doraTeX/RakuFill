@@ -13,7 +13,7 @@ let host: HTMLDivElement | null = null;
 let shadow: ShadowRoot | null = null;
 let callbacks: BarCallbacks | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-let preparePageOffset: (() => void) | undefined;
+let pageOffset: ReturnType<typeof trackPageOffset> | undefined;
 
 const STYLE = `
 :host {
@@ -79,7 +79,8 @@ export function initBar(cb: BarCallbacks): void {
 }
 
 function ensureBar(): ShadowRoot {
-  if (shadow) return shadow;
+  if (host?.isConnected && shadow) return shadow;
+  pageOffset?.dispose();
   host = document.createElement("div");
   host.setAttribute("data-rakufill-ui", "");
   shadow = host.attachShadow({ mode: "open" });
@@ -103,7 +104,10 @@ function ensureBar(): ShadowRoot {
   const select = document.createElement("select");
   select.id = "profiles";
   select.addEventListener("change", () => {
-    if (select.value) void callbacks?.onProfileSelected(select.value);
+    const profileId = select.value;
+    if (!profileId) return;
+    select.value = "";
+    void callbacks?.onProfileSelected(profileId);
   });
 
   const saveBtn = document.createElement("button");
@@ -128,14 +132,14 @@ function ensureBar(): ShadowRoot {
   frame.append(bar);
   shadow.append(frame);
   document.body.before(host);
-  preparePageOffset = trackPageOffset(host);
+  pageOffset = trackPageOffset(host);
   return shadow;
 }
 
 export function showBar(): void {
   const frame = ensureBar().querySelector<HTMLDivElement>(".bar-frame")!;
   if (isBarVisible()) return;
-  preparePageOffset?.();
+  pageOffset?.prepare();
   host?.setAttribute("data-open", "");
   frame.inert = false;
 }
@@ -144,11 +148,12 @@ export function hideBar(): void {
   host?.removeAttribute("data-open");
   const frame = shadow?.querySelector<HTMLDivElement>(".bar-frame");
   if (frame) frame.inert = true;
+  shadow?.querySelector(".toast")?.remove();
   closeSavePanel();
 }
 
 export function isBarVisible(): boolean {
-  return host?.hasAttribute("data-open") ?? false;
+  return host?.isConnected === true && host.hasAttribute("data-open");
 }
 
 export function toggleBar(): void {
@@ -157,7 +162,7 @@ export function toggleBar(): void {
 }
 
 /** プルダウンの中身を最新のプロファイル一覧で更新する */
-export function setProfiles(profiles: Profile[], lastUsedProfileId: string | null): void {
+export function setProfiles(profiles: Profile[]): void {
   const select = ensureBar().querySelector<HTMLSelectElement>("#profiles");
   if (!select) return;
   select.replaceChildren();
@@ -172,8 +177,7 @@ export function setProfiles(profiles: Profile[], lastUsedProfileId: string | nul
     option.textContent = profile.name;
     select.append(option);
   }
-  select.value = lastUsedProfileId ?? "";
-  if (!select.value) placeholder.selected = true;
+  placeholder.selected = true;
 }
 
 function defaultProfileName(): string {

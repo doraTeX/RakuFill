@@ -12,34 +12,25 @@ function sticksToViewport(element: HTMLElement): boolean {
 }
 
 /** レイアウト上の余白が効かない、画面上端の固定・追従要素をバーの高さに合わせる。 */
-export function trackPageOffset(host: HTMLElement): () => void {
+export function trackPageOffset(host: HTMLElement): { prepare: () => void; dispose: () => void } {
   const adjusted = new Set<HTMLElement>();
   const root = document.documentElement;
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `
     [${ADJUSTED}] { top: calc(var(${ORIGINAL_TOP}) + var(${OFFSET}, 0px)) !important; }
   `;
-  document.head.append(stylesheet);
-
-  const observer = new ResizeObserver(([entry]) => {
-    const { height } = entry.contentRect;
-    if (height > 0 || host.hasAttribute("data-open")) {
-      root.style.setProperty(OFFSET, `${height}px`);
-      return;
-    }
-    if (adjusted.size === 0) return;
+  function clearOffsets(): void {
     root.style.removeProperty(OFFSET);
     for (const element of adjusted) {
       element.removeAttribute(ADJUSTED);
       element.style.removeProperty(ORIGINAL_TOP);
     }
     adjusted.clear();
-  });
-  observer.observe(host);
+  }
 
-  return () => {
+  function adjustElements(elements: Iterable<Element>): void {
     const offsets = new Map<HTMLElement, string>();
-    for (const element of [document.body, ...document.body.querySelectorAll("*")]) {
+    for (const element of elements) {
       if (!(element instanceof HTMLElement) || adjusted.has(element)) continue;
       const { position, top } = getComputedStyle(element);
       if (position !== "fixed" && position !== "sticky") continue;
@@ -58,5 +49,40 @@ export function trackPageOffset(host: HTMLElement): () => void {
       element.setAttribute(ADJUSTED, "");
       adjusted.add(element);
     }
+  }
+
+  const additions = new MutationObserver((records) => {
+    const elements = new Set<Element>();
+    for (const { addedNodes } of records) {
+      for (const node of addedNodes) {
+        if (!(node instanceof Element) || !node.isConnected) continue;
+        elements.add(node);
+        for (const child of node.querySelectorAll("*")) elements.add(child);
+      }
+    }
+    adjustElements(elements);
+  });
+  const observer = new ResizeObserver(([entry]) => {
+    const { height } = entry.contentRect;
+    if (height > 0 || host.hasAttribute("data-open")) {
+      root.style.setProperty(OFFSET, `${height}px`);
+    } else {
+      additions.disconnect();
+      clearOffsets();
+    }
+  });
+  observer.observe(host);
+  return {
+    prepare() {
+      if (!stylesheet.isConnected) document.head.append(stylesheet);
+      adjustElements([document.body, ...document.body.querySelectorAll("*")]);
+      additions.observe(document.body, { childList: true, subtree: true });
+    },
+    dispose() {
+      additions.disconnect();
+      observer.disconnect();
+      clearOffsets();
+      stylesheet.remove();
+    },
   };
 }

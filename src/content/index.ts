@@ -4,7 +4,7 @@ import { t } from "../shared/i18n";
 import { urlKeyOf } from "../shared/url-key";
 import { captureFields } from "./capture";
 import { applyFieldsWithRetry } from "./apply";
-import { hideBar, initBar, setProfiles, showBar, showToast, toggleBar } from "./bar";
+import { hideBar, initBar, isBarVisible, setProfiles, showBar, showToast, toggleBar } from "./bar";
 
 /** このナビゲーションで自動適用済みの urlKey（SPA 遷移で戻ってきた場合の二重適用防止） */
 const autoAppliedFor = new Set<string>();
@@ -17,10 +17,10 @@ function currentUrlKey(): string | null {
 
 async function refreshBarProfiles(): Promise<void> {
   const key = currentUrlKey();
-  if (!key) return;
+  if (!key || !isBarVisible()) return;
   const site = await getSite(key);
-  if (key !== currentUrlKey()) return;
-  setProfiles(site?.profiles ?? [], site?.lastUsedProfileId ?? null);
+  if (key !== currentUrlKey() || !isBarVisible()) return;
+  setProfiles(site?.profiles ?? []);
 }
 
 async function handleSave(name: string): Promise<void> {
@@ -72,13 +72,13 @@ async function handleSelect(profileId: string): Promise<void> {
 async function checkPage(): Promise<void> {
   const checkId = ++pageCheckId;
   const key = currentUrlKey();
-  if (!key) return;
+  if (!key || !document.body || !document.head) return;
   const pendingApplication = application;
   const isCurrentPage = () => checkId === pageCheckId && key === currentUrlKey();
   const site = await getSite(key);
   if (!isCurrentPage() || !site?.profiles.length) return;
 
-  setProfiles(site.profiles, site.lastUsedProfileId);
+  setProfiles(site.profiles);
   showBar();
 
   if (autoAppliedFor.has(key)) return;
@@ -103,7 +103,7 @@ initBar({
 });
 
 chrome.runtime.onMessage.addListener((message: Message) => {
-  if (message.type === "TOGGLE_BAR") {
+  if (message.type === "TOGGLE_BAR" && document.body && document.head) {
     toggleBar();
     void refreshBarProfiles();
   }

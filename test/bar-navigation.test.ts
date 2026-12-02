@@ -28,6 +28,7 @@ it("closes the bar as soon as the URL changes and ignores stale profile reads", 
   vi.stubGlobal("navigation", navigation);
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
+    disconnect() {}
   });
   vi.stubGlobal("chrome", {
     i18n: { getMessage: (key: string) => key },
@@ -65,7 +66,14 @@ it("closes the bar as soon as the URL changes and ignores stale profile reads", 
     navigate("/saved");
     await vi.advanceTimersByTimeAsync(0);
     expect(host.hasAttribute("data-open")).toBe(true);
-    expect(host.shadowRoot!.querySelector("select")!.value).toBe("saved");
+    const select = host.shadowRoot!.querySelector("select")!;
+    for (let i = 0; i < 2; i++) {
+      select.value = "saved";
+      select.dispatchEvent(new Event("change"));
+      expect(select.value).toBe("");
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(storage.markUsed).toHaveBeenCalledTimes(2);
   } finally {
     vi.clearAllTimers();
     vi.useRealTimers();
