@@ -158,6 +158,15 @@ describe("フォーム構成変化への耐性", () => {
     expect(pref.value).toBe("tokyo");
   });
 
+  it("複数選択の一部が消えても、残っている選択肢は復元する", () => {
+    const tags = document.querySelector<HTMLSelectElement>("#tags")!;
+    tags.options[1].selected = true;
+    const field = { kind: "select-multiple", locator: { id: "tags" }, values: ["a", "gone"] } as const;
+    const saved = { ...field, values: [...field.values] };
+    expect(applyFields([saved])).toEqual([saved]);
+    expect([...tags.selectedOptions].map((option) => option.value)).toEqual(["a"]);
+  });
+
   it("タグが違う同名欄を区別し、送信ボタンは保存・復元しない", () => {
     document.body.innerHTML = `
       <textarea name="same">memo</textarea><input name="same" value="name">

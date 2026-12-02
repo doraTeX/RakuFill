@@ -52,7 +52,6 @@ function applyOne(el: Element, field: FieldRecord): boolean {
       if (el instanceof HTMLSelectElement && el.multiple && field.values) {
         const wanted = new Set(field.values);
         const available = new Set([...el.options].map((option) => option.value));
-        if (field.values.some((value) => !available.has(value))) return false;
         let changed = false;
         for (const option of el.options) {
           const next = wanted.has(option.value);
@@ -62,6 +61,7 @@ function applyOne(el: Element, field: FieldRecord): boolean {
           }
         }
         if (changed) dispatchEvents(el, ["input", "change"]);
+        return field.values.every((value) => available.has(value));
       }
       break;
   }
